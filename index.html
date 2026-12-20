@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Satellite ops planner</title>
+<meta name="claude:search" content="A month calendar that rates each day green, orange or red for amateur radio satellite operating from the viewer's grid square. It predicts passes of active ham satellites, the ISS and Meteor-M weather satellites, scores each day by pass height and operating hours, and folds in the local wind and rain forecast and meteor shower peaks. Click a day for its pass list with times, maximum elevation and azimuths, like a pass predictor or ham sat planner.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0e1416;--panel:#162024;--line:#2a373c;--ink:#eef3f1;--mute:#9cb0ac;--sky:#8cc8ff;--good:#46c07a;--mid:#f2a541;--bad:#e5574c;--dk:#0b1210}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+a{color:var(--sky)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header{background:linear-gradient(180deg,#132026,var(--bg));border-bottom:1px solid var(--line)}
+header .wrap{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;padding-top:22px;padding-bottom:18px}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.05;margin:0;font-weight:800;letter-spacing:-.01em}
+header p{margin:6px 0 0;color:var(--mute);max-width:60ch}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:6px 12px;font-size:14px;color:var(--mute)}
+.chip b{color:var(--ink);font-weight:600}
+.chip.warn{border-color:#6b4a1d;color:#f5c98a}
+main.wrap{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:24px;padding-top:22px;padding-bottom:28px}
+@media(max-width:900px){main.wrap{grid-template-columns:minmax(0,1fr)}}
+.bar{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.bar h2{flex:1;margin:0;font-size:26px;line-height:1.1}
+.nav{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-size:20px}
+.nav:disabled{opacity:.35;cursor:default}
+.dow,.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.dow div{font-size:13px;color:var(--mute);padding:0 4px 4px}
+.cell{position:relative;min-height:92px;border-radius:10px;padding:7px 8px;border:0;text-align:left;display:flex;flex-direction:column;gap:2px;background:#131b1e;color:var(--mute);overflow:hidden}
+.cell.blank{background:transparent}
+.cell .n{font-weight:700;font-size:17px;line-height:1}
+.cell .s{font-size:13px;line-height:1.2}
+.cell .b{font-size:13px;line-height:1.2;font-weight:600;margin-top:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cell.g{background:var(--good);color:var(--dk)}
+.cell.o{background:var(--mid);color:var(--dk)}
+.cell.r{background:var(--bad);color:var(--dk)}
+.cell.lc::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg,transparent 0 7px,rgba(11,18,16,.18) 7px 10px);pointer-events:none}
+.cell.today{box-shadow:inset 0 0 0 2px var(--ink)}
+.cell.sel{outline:3px solid var(--sky);outline-offset:2px}
+.cell .ic{position:absolute;top:6px;right:6px;display:flex;gap:2px}
+.cell .ic svg{width:15px;height:15px}
+@media(max-width:600px){.cell{min-height:58px;padding:5px}.cell .s,.cell .b{display:none}.cell .n{font-size:15px}.cell .ic{top:auto;bottom:5px;right:5px}.cell .ic svg{width:12px;height:12px}.wrap{padding:0 14px}}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:12px;font-size:14px;color:var(--mute)}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:6px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+#day h3{margin:0;font-size:24px;line-height:1.15}
+.verdict{display:flex;align-items:center;gap:12px;margin:10px 0 14px}
+.pill{border-radius:999px;padding:4px 12px;font-weight:700;color:var(--dk);font-size:15px}
+.pill.g{background:var(--good)}.pill.o{background:var(--mid)}.pill.r{background:var(--bad)}.pill.na{background:var(--line);color:var(--ink)}
+.note{font-size:14px;color:var(--mute);margin:6px 0}
+.wx{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.wx span{background:#1d292e;border-radius:8px;padding:4px 10px;font-size:14px}
+.wx span.bad{background:#4a1f1c;color:#ffc2bb}
+.passes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.passes li{display:grid;grid-template-columns:6.6em minmax(0,1fr) 5.6em;gap:4px 10px;align-items:center;padding:9px 10px;border-radius:10px;background:#1b262a}
+.passes li.off{opacity:.45}
+.passes .t{font-variant-numeric:tabular-nums;font-weight:600;font-size:15px}
+.passes .nm{font-weight:700}
+.passes .md{display:block;font-size:13px;color:var(--mute);line-height:1.3}
+.more{margin-top:12px}.more summary{cursor:pointer;color:var(--mute);font-size:14px;min-height:32px}.more .passes{margin-top:6px}
+.passes .el{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.passes .eb{grid-column:1/-1;height:6px;background:#26343a;border-radius:3px;overflow:hidden}
+.passes .eb i{display:block;height:100%;background:var(--sky);border-radius:3px}
+.passes .az{grid-column:1/-1;font-size:13px;color:var(--mute)}
+#prog{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:10px 0;display:none}
+#prog i{display:block;height:100%;width:0;background:var(--sky);transition:width .2s}
+section.set{padding-bottom:48px}
+details.panel>summary{cursor:pointer;font-weight:700;font-size:20px;list-style:none;min-height:28px}
+details.panel>summary::-webkit-details-marker{display:none}
+details.panel>summary::after{content:" +";color:var(--mute)}
+details.panel[open]>summary::after{content:" −"}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:22px;margin-top:14px}
+.cols h4{margin:0 0 8px;font-size:17px}
+label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+input[type=text],input[type=number],select,textarea{width:100%;min-height:44px;font-size:16px;background:#0f181b;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+textarea{min-height:120px;font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>*{flex:1 1 120px}
+.btn{min-height:44px;border-radius:10px;border:1px solid var(--line);background:#20303a;padding:8px 14px;font-weight:600}
+.btn.pri{background:var(--sky);color:#0b1a26;border-color:var(--sky)}
+.sats{list-style:none;margin:0;padding:0}
+.sats li{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.sats input{width:22px;height:22px;accent-color:var(--sky)}
+.sats .x{flex:1}
+.sats .x small{display:block;color:var(--mute);font-size:13px}
+.star{width:44px;height:44px;border:0;background:none;font-size:22px;color:var(--mute)}
+.star[aria-pressed=true]{color:var(--mid)}
+.msg{font-size:14px;margin:8px 0 0;color:var(--mute)}
+.msg.err{color:#ffb4ab}
+.empty{padding:28px 20px;text-align:center;color:var(--mute)}
+.empty b{display:block;color:var(--ink);font-size:20px;margin-bottom:6px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div>
+    <h1>Satellite ops planner</h1>
+    <p>Your best days for ham satellites, the ISS and Meteor-M, scored from pass height, your operating hours and the local forecast.</p>
+  </div>
+  <div class="chips" id="chips"></div>
+</div></header>
+
+<main class="wrap">
+  <section>
+    <div class="bar">
+      <button class="nav" id="prev" aria-label="Previous month">&#8249;</button>
+      <h2 id="mtitle">Loading</h2>
+      <button class="nav" id="next" aria-label="Next month">&#8250;</button>
+    </div>
+    <div id="prog"><i></i></div>
+    <div class="dow"><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+    <div class="grid" id="grid"></div>
+    <div class="legend">
+      <span><i style="background:var(--good)"></i>Strong day</span>
+      <span><i style="background:var(--mid)"></i>Worth a look</span>
+      <span><i style="background:var(--bad)"></i>Poor</span>
+      <span><i style="background:repeating-linear-gradient(135deg,#555 0 4px,#888 4px 6px)"></i>Low confidence (orbit data over 14 days old)</span>
+      <span>Score 100 is the best day in the period. Icons mark wind, rain, storms and meteor shower peaks.</span>
+    </div>
+  </section>
+  <aside class="panel" id="day"></aside>
+</main>
+
+<section class="wrap set">
+  <details class="panel" id="set">
+    <summary>Settings and data</summary>
+    <div class="cols">
+      <div>
+        <h4>Location</h4>
+        <label for="loc">Grid square or latitude, longitude</label>
+        <input type="text" id="loc" placeholder="IO74re or 54.17, -4.58" autocomplete="off">
+        <div class="row" style="margin-top:8px">
+          <button class="btn pri" id="locSet">Set location</button>
+          <button class="btn" id="gps">Use my location</button>
+        </div>
+        <p class="msg" id="locMsg"></p>
+        <h4 style="margin-top:18px">Scoring</h4>
+        <div class="row">
+          <div><label for="minEl">Minimum elevation (°)</label><input type="number" id="minEl" min="0" max="60" step="1"></div>
+          <div><label for="gust">Gust limit (mph)</label><input type="number" id="gust" min="10" max="90" step="1"></div>
+        </div>
+        <div class="row">
+          <div><label for="hs">Operating from</label><select id="hs"></select></div>
+          <div><label for="he">Operating until</label><select id="he"></select></div>
+        </div>
+        <p class="msg">Passes outside these hours are listed but not scored. Starred satellites count double.</p>
+      </div>
+      <div>
+        <h4>Satellites</h4>
+        <ul class="sats" id="sats"></ul>
+        <details style="margin-top:10px"><summary class="msg" style="cursor:pointer">Other satellites in the orbit data</summary><ul class="sats" id="others"></ul></details>
+        <p class="msg">Status changes often. Untick anything that has gone quiet: <a href="https://www.amsat.org/status/" target="_blank" rel="noopener">AMSAT live status</a>.</p>
+      </div>
+      <div>
+        <h4>Orbit and weather data</h4>
+        <p class="msg" id="tleMsg"></p>
+        <button class="btn" id="refresh" style="margin-top:8px">Refresh live data</button>
+        <label for="tle">Or paste TLEs (open these, copy all, paste below)</label>
+        <p class="msg" style="margin-top:0"><a href="https://celestrak.org/NORAD/elements/gp.php?GROUP=amateur&amp;FORMAT=tle" target="_blank" rel="noopener">CelesTrak amateur</a> and <a href="https://celestrak.org/NORAD/elements/gp.php?GROUP=weather&amp;FORMAT=tle" target="_blank" rel="noopener">CelesTrak weather</a> (for Meteor-M)</p>
+        <textarea id="tle" spellcheck="false" placeholder="ISS (ZARYA)&#10;1 25544U ...&#10;2 25544 ..."></textarea>
+        <button class="btn pri" id="tleUse" style="margin-top:8px">Use pasted TLEs</button>
+        <p class="msg" id="wxMsg"></p>
+      </div>
+    </div>
+  </details>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/satellite.js@5.0.0/dist/satellite.min.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+const KEY = 'satops.v1';
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// Curated list. sun:1 = only works when the satellite is in sunlight.
+const CAT = [
+  {id:25544, n:'ISS', m:'FM repeater, APRS, SSTV events'},
+  {id:27607, n:'SO-50', m:'FM'},
+  {id:43017, n:'AO-91', m:'FM, sunlight only', sun:1},
+  {id:22825, n:'AO-27', m:'FM, runs to a schedule'},
+  {id:43678, n:'PO-101', m:'FM, runs to a schedule'},
+  {id:44909, n:'RS-44', m:'Linear'},
+  {id:7530,  n:'AO-7', m:'Linear, sunlight only', sun:1},
+  {id:24278, n:'FO-29', m:'Linear, runs to a schedule'},
+  {id:39444, n:'AO-73', m:'Linear'},
+  {id:43803, n:'JO-97', m:'Linear'},
+  {id:53106, n:'IO-117', m:'Digipeater'},
+  {id:42761, n:'CAS-4A', m:'Linear'},
+  {id:42759, n:'CAS-4B', m:'Linear'},
+  {id:57166, n:'Meteor-M2 3', m:'LRPT weather images, 137 MHz receive'},
+  {id:59051, n:'Meteor-M2 4', m:'LRPT weather images, 137 MHz receive'},
+];
+const CATID = Object.fromEntries(CAT.map(c => [c.id, c]));
+const OSCAR = /\b(AO|SO|FO|IO|RS|JO|PO|EO|CO|XW|CAS|LO|TO|QO|MO|HO|GO)-?\d/i;
+
+// Approximate annual meteor shower peaks (month 1-12, day, ZHR).
+const SHOWERS = [
+  ['Quadrantids',1,3,110],['Lyrids',4,22,18],['Eta Aquariids',5,6,50],['Arietids (daytime)',6,7,30],
+  ['Southern Delta Aquariids',7,30,25],['Perseids',8,12,100],['Orionids',10,21,20],['Leonids',11,17,15],
+  ['Geminids',12,14,150],['Ursids',12,22,10]];
+
+const DEF = {loc:null, minEl:15, hs:7, he:23, gust:40, on:{}, fav:{}, tle:'', tleAt:0, tleSrc:'', wx:null, wxAt:0, wxLoc:''};
+let S = {...DEF};
+try { S = {...DEF, ...JSON.parse(localStorage.getItem(KEY) || '{}')}; } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+
+let sats = [], days = {}, view = null, sel = null, passCache = null, busy = false, maxScore = 0;
+const today0 = () => { const d = new Date(); d.setHours(0,0,0,0); return d; };
+const dkey = d => d.getFullYear() + '-' + (d.getMonth()+1) + '-' + d.getDate();
+const hm = t => new Date(t).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
+const RANGE_DAYS = 45;
+
+// ---------- location ----------
+function grid2ll(g) {
+  g = g.trim().toUpperCase();
+  if (!/^[A-R]{2}\d{2}([A-X]{2})?$/.test(g)) return null;
+  let lon = (g.charCodeAt(0)-65)*20 - 180 + (+g[2])*2, lat = (g.charCodeAt(1)-65)*10 - 90 + (+g[3]);
+  if (g.length === 6) { lon += (g.charCodeAt(4)-65)*5/60 + 2.5/60; lat += (g.charCodeAt(5)-65)*2.5/60 + 1.25/60; }
+  else { lon += 1; lat += 0.5; }
+  return {lat, lon};
+}
+function ll2grid(lat, lon) {
+  let x = lon + 180, y = lat + 90;
+  const a = String.fromCharCode(65 + Math.floor(x/20), 65 + Math.floor(y/10));
+  x %= 20; y %= 10;
+  const b = '' + Math.floor(x/2) + Math.floor(y);
+  x %= 2; y %= 1;
+  return a + b + String.fromCharCode(97 + Math.floor(x*12), 97 + Math.floor(y*24));
+}
+function parseLoc(s) {
+  const g = grid2ll(s);
+  if (g) return {...g, label: s.trim().slice(0,4).toUpperCase() + s.trim().slice(4).toLowerCase()};
+  const m = s.match(/^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if (!m) return null;
+  const lat = +m[1], lon = +m[2];
+  if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  return {lat, lon, label: ll2grid(lat, lon)};
+}
+function setLoc(l) {
+  S.loc = l; passCache = null; save();
+  $('#loc').value = l.label;
+  $('#locMsg').textContent = 'Set to ' + l.label + ' (' + l.lat.toFixed(3) + ', ' + l.lon.toFixed(3) + ').';
+  $('#locMsg').className = 'msg';
+  run(false);
+}
+
+// ---------- TLEs ----------
+function parseTLE(text) {
+  const lines = text.split(/\r?\n/).map(l => l.trimEnd()).filter(l => l.trim());
+  const out = [], seen = new Set();
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].startsWith('1 ') && lines[i+1] && lines[i+1].startsWith('2 ')) {
+      const l1 = lines[i], l2 = lines[i+1];
+      const prev = lines[i-1];
+      const name = prev && !prev.startsWith('1 ') && !prev.startsWith('2 ') ? prev.replace(/^0 /, '').trim() : 'NORAD ' + l1.slice(2,7).trim();
+      const id = parseInt(l1.slice(2,7), 10);
+      i++;
+      if (seen.has(id)) continue;
+      try {
+        const rec = satellite.twoline2satrec(l1, l2);
+        if (rec.error) continue;
+        seen.add(id);
+        out.push({id, name, rec, epoch: (rec.jdsatepoch - 2440587.5) * 864e5});
+      } catch (e) {}
+    }
+  }
+  return out;
+}
+async function fetchText(url) {
+  const r = await fetch(url, {cache:'no-store'});
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.text();
+}
+async function getTLE(force) {
+  const fresh = S.tle && Date.now() - S.tleAt < 12*36e5;
+  if (fresh && !force) return true;
+  try {
+    const base = 'https://celestrak.org/NORAD/elements/gp.php?FORMAT=tle&GROUP=';
+    const [a, w] = await Promise.all([fetchText(base + 'amateur'), fetchText(base + 'weather').catch(() => '')]);
+    if (!/^1 \d/m.test(a)) throw new Error('no TLEs');
+    S.tle = a + '\n' + w; S.tleAt = Date.now(); S.tleSrc = 'CelesTrak (live)'; passCache = null; save();
+    return true;
+  } catch (e) {
+    return !!S.tle;
+  }
+}
+
+// ---------- weather ----------
+async function getWx(force) {
+  if (!S.loc) return;
+  const lk = S.loc.lat.toFixed(2) + ',' + S.loc.lon.toFixed(2);
+  if (!force && S.wx && S.wxLoc === lk && Date.now() - S.wxAt < 3*36e5) return;
+  try {
+    const u = 'https://api.open-meteo.com/v1/forecast?latitude=' + S.loc.lat.toFixed(3) + '&longitude=' + S.loc.lon.toFixed(3) +
+      '&daily=weather_code,precipitation_probability_max,precipitation_sum,wind_gusts_10m_max,wind_speed_10m_max&wind_speed_unit=mph&timezone=auto&forecast_days=16';
+    const j = JSON.parse(await fetchText(u));
+    const wx = {};
+    j.daily.time.forEach((t, i) => {
+      const [y, m, d] = t.split('-').map(Number);
+      wx[y + '-' + m + '-' + d] = {code: j.daily.weather_code[i], pp: j.daily.precipitation_probability_max[i], ps: j.daily.precipitation_sum[i], gust: j.daily.wind_gusts_10m_max[i], wind: j.daily.wind_speed_10m_max[i]};
+    });
+    S.wx = wx; S.wxAt = Date.now(); S.wxLoc = lk; save();
+  } catch (e) {
+    if (S.wxLoc !== lk) S.wx = null;
+  }
+}
+const WXT = c => c === 0 ? 'Clear' : c <= 3 ? 'Cloudy spells' : c <= 48 ? 'Fog' : c <= 57 ? 'Drizzle' : c <= 67 ? 'Rain' : c <= 77 ? 'Snow' : c <= 82 ? 'Showers' : c <= 86 ? 'Snow showers' : 'Thunderstorms';
+function wxFactor(w) {
+  if (!w) return {f:1, why:[]};
+  let f = 1; const why = [];
+  if (w.code >= 95) { f = Math.min(f, .35); why.push('thunder'); }
+  if (w.gust >= S.gust) { f = Math.min(f, .55); why.push('wind'); }
+  else if (w.gust >= S.gust * .8) { f = Math.min(f, .85); why.push('breezy'); }
+  if (w.pp >= 70 && w.ps >= 5) { f = Math.min(f, .7); why.push('rain'); }
+  else if (w.pp >= 60 && w.ps >= 1) { f = Math.min(f, .9); why.push('showers'); }
+  if (w.code >= 71 && w.code <= 77) { f = Math.min(f, .7); why.push('snow'); }
+  return {f, why};
+}
+
+// ---------- orbit maths ----------
+function sunDir(t) {
+  const n = t / 864e5 + 2440587.5 - 2451545.0;
+  const L = (280.460 + 0.9856474*n) % 360, g = (357.528 + 0.9856003*n) * D2R;
+  const lam = (L + 1.915*Math.sin(g) + 0.020*Math.sin(2*g)) * D2R, eps = (23.439 - 4e-7*n) * D2R;
+  return [Math.cos(lam), Math.cos(eps)*Math.sin(lam), Math.sin(eps)*Math.sin(lam)];
+}
+function sunlit(p, t) {
+  const s = sunDir(t), d = p.x*s[0] + p.y*s[1] + p.z*s[2];
+  if (d > 0) return true;
+  return Math.hypot(p.x - d*s[0], p.y - d*s[1], p.z - d*s[2]) > 6371;
+}
+function passesFor(sat, obs, t0, t1) {
+  const rec = sat.rec, out = [];
+  const at = t => {
+    const dt = new Date(t), pv = satellite.propagate(rec, dt);
+    if (!pv || !pv.position) return null;
+    const la = satellite.ecfToLookAngles(obs, satellite.eciToEcf(pv.position, satellite.gstime(dt)));
+    return {el: la.elevation * R2D, az: la.azimuth * R2D, pos: pv.position};
+  };
+  const cross = (a, b) => {
+    const up = at(a).el <= 0;
+    for (let i = 0; i < 14; i++) { const m = (a + b) / 2, e = at(m).el; if ((e > 0) === up) b = m; else a = m; }
+    return (a + b) / 2;
+  };
+  let t = t0, prev = at(t);
+  if (!prev) return out;
+  if (prev.pos && Math.hypot(prev.pos.x, prev.pos.y, prev.pos.z) > 20000) return out; // not LEO, skip
+  let cur = prev.el > 0 ? {aos: t, aosAz: prev.az, partial: true} : null;
+  while (t < t1) {
+    const step = prev.el > 0 ? 20e3 : Math.max(20e3, Math.min(300e3, -prev.el * 1e4));
+    const tn = t + step, nx = at(tn);
+    if (!nx) break;
+    if (prev.el <= 0 && nx.el > 0) { const a = cross(t, tn); cur = {aos: a, aosAz: at(a).az}; }
+    else if (prev.el > 0 && nx.el <= 0 && cur) {
+      const l = cross(t, tn); cur.los = l; cur.losAz = at(l).az;
+      let best = -99, bt = cur.aos;
+      for (let s = cur.aos; s <= l; s += 10e3) { const e = at(s).el; if (e > best) { best = e; bt = s; } }
+      for (let s = bt - 10e3; s <= bt + 10e3; s += 1e3) { const e = at(s).el; if (e > best) { best = e; bt = s; } }
+      const p = at(bt);
+      cur.tca = bt; cur.maxEl = best; cur.tcaAz = p.az; cur.lit = sunlit(p.pos, bt);
+      out.push(cur); cur = null;
+    }
+    prev = nx; t = tn;
+  }
+  return out;
+}
+
+// ---------- pipeline ----------
+function enabled(id) { return id in S.on ? S.on[id] : !!CATID[id]; }
+async function computePasses() {
+  const obs = {latitude: S.loc.lat * D2R, longitude: S.loc.lon * D2R, height: 0.05};
+  const t0 = today0().getTime(), t1 = t0 + RANGE_DAYS * 864e5;
+  const list = sats.filter(s => enabled(s.id));
+  const prog = $('#prog'), bar = prog.firstElementChild;
+  prog.style.display = 'block';
+  const all = [];
+  for (let i = 0; i < list.length; i++) {
+    bar.style.width = (100 * i / list.length) + '%';
+    $('#mtitle').textContent = 'Predicting passes, ' + Math.round(100 * i / list.length) + '%';
+    await new Promise(r => setTimeout(r, 0));
+    for (const p of passesFor(list[i], obs, t0, t1)) all.push({...p, sat: list[i]});
+  }
+  prog.style.display = 'none';
+  passCache = {key: cacheKey(), passes: all.sort((a, b) => a.aos - b.aos)};
+}
+const cacheKey = () => S.loc.lat + ',' + S.loc.lon + '|' + S.tleAt + '|' + sats.filter(s => enabled(s.id)).map(s => s.id).join(',');
+const inHours = h => S.hs <= S.he ? h >= S.hs && h < S.he : h >= S.hs || h < S.he;
+function passValue(p) {
+  if (p.maxEl < S.minEl) return 0;
+  const h = new Date(p.tca).getHours() + new Date(p.tca).getMinutes() / 60;
+  if (!inHours(h)) return 0;
+  const c = CATID[p.sat.id];
+  if (c && c.sun && !p.lit) return 0;
+  const q = Math.min(1, (p.maxEl - S.minEl) / Math.max(10, 70 - S.minEl));
+  return (0.25 + 0.75 * q) * (S.fav[p.sat.id] ? 2 : 1);
+}
+function score() {
+  days = {};
+  const t0 = today0();
+  for (let i = 0; i < RANGE_DAYS; i++) { const d = new Date(t0); d.setDate(d.getDate() + i); days[dkey(d)] = {date: d, passes: [], raw: 0}; }
+  for (const p of passCache.passes) {
+    const d = days[dkey(new Date(p.tca))];
+    if (!d) continue;
+    p.v = passValue(p);
+    d.passes.push(p); d.raw += p.v;
+  }
+  maxScore = Math.max(0, ...Object.values(days).map(d => d.raw));
+  for (const k in days) {
+    const d = days[k];
+    const w = S.wx && S.wx[k];
+    const wf = wxFactor(w);
+    d.wx = w; d.why = wf.why;
+    d.score = maxScore ? Math.round(100 * d.raw / maxScore * wf.f) : 0;
+    d.cls = d.score >= 70 ? 'g' : d.score >= 45 ? 'o' : 'r';
+    const ok = d.passes.filter(p => p.v > 0).sort((a, b) => b.maxEl - a.maxEl);
+    d.best = ok[0];
+    d.count = ok.length;
+    const epochs = d.passes.map(p => p.sat.epoch);
+    d.lc = epochs.length && (d.date - Math.min(...epochs)) > 14 * 864e5;
+  }
+}
+function shower(d) {
+  for (const [n, m, dd, z] of SHOWERS) {
+    const pk = new Date(d.getFullYear(), m - 1, dd);
+    const off = Math.round((d - pk) / 864e5);
+    if (Math.abs(off) <= 1) return {n, z, peak: off === 0};
+  }
+  return null;
+}
+
+// ---------- render ----------
+const ICON = {
+  wind: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1 6h9a2.5 2.5 0 1 0-2.5-2.5M1 10h12a2 2 0 1 1-2 2"/></svg>',
+  rain: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 9a3 3 0 0 1 1-6 4 4 0 0 1 7 2 2 2 0 0 1 0 4zM5 12l-1 2M9 12l-1 2M13 12l-1 2"/></svg>',
+  thunder: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M9 1 3 9h4l-1 6 6-8H8z"/></svg>',
+  met: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l7 7"/><circle cx="11" cy="11" r="2.6" fill="currentColor"/></svg>'
+};
+function chips() {
+  const c = [];
+  if (S.loc) c.push('<span class="chip">Location <b>' + esc(S.loc.label) + '</b></span>');
+  if (S.tle) {
+    const age = Math.floor((Date.now() - S.tleAt) / 864e5);
+    c.push('<span class="chip' + (age > 7 ? ' warn' : '') + '">Orbits <b>' + (age < 1 ? 'today' : age + ' day' + (age > 1 ? 's' : '') + ' old') + '</b></span>');
+  }
+  c.push('<span class="chip' + (S.wx ? '' : ' warn') + '">Weather <b>' + (S.wx ? '16-day forecast' : 'not loaded') + '</b></span>');
+  $('#chips').innerHTML = c.join('');
+}
+function monthsInRange() {
+  const t0 = today0(), end = new Date(t0); end.setDate(end.getDate() + RANGE_DAYS - 1);
+  const ms = [];
+  for (let d = new Date(t0.getFullYear(), t0.getMonth(), 1); d <= end; d.setMonth(d.getMonth() + 1)) ms.push(new Date(d));
+  return ms;
+}
+function drawCal() {
+  const ms = monthsInRange();
+  if (!view) view = ms[0];
+  const vi = ms.findIndex(m => m.getTime() === view.getTime());
+  $('#prev').disabled = vi <= 0; $('#next').disabled = vi >= ms.length - 1;
+  $('#mtitle').textContent = view.toLocaleDateString('en-GB', {month: 'long', year: 'numeric'});
+  const y = view.getFullYear(), m = view.getMonth();
+  const lead = (new Date(y, m, 1).getDay() + 6) % 7, n = new Date(y, m + 1, 0).getDate();
+  const t0 = today0(), cells = [];
+  for (let i = 0; i < lead; i++) cells.push('<div class="cell blank"></div>');
+  for (let dn = 1; dn <= n; dn++) {
+    const date = new Date(y, m, dn), k = dkey(date), d = days[k], sh = shower(date);
+    const ic = [];
+    if (d && d.why.includes('thunder')) ic.push(ICON.thunder);
+    if (d && d.why.includes('wind')) ic.push(ICON.wind);
+    if (d && (d.why.includes('rain') || d.why.includes('snow'))) ic.push(ICON.rain);
+    if (sh) ic.push(ICON.met);
+    const icHtml = ic.length ? '<span class="ic" aria-hidden="true">' + ic.join('') + '</span>' : '';
+    if (!d) {
+      const past = date < t0;
+      cells.push('<div class="cell" aria-label="' + esc(date.toDateString()) + (past ? ', past' : ', beyond range') + '" style="opacity:' + (past ? .45 : .7) + '"><span class="n">' + dn + '</span>' + icHtml + '</div>');
+      continue;
+    }
+    const cls = ['cell', d.cls, d.lc ? 'lc' : '', date.getTime() === t0.getTime() ? 'today' : '', sel === k ? 'sel' : ''].join(' ');
+    const bt = d.best ? esc(d.best.sat.n) + ' ' + Math.round(d.best.maxEl) + '°' : 'No good passes';
+    cells.push('<button class="' + cls + '" data-k="' + k + '" aria-label="' + esc(date.toDateString()) + ', score ' + d.score + '"><span class="n">' + dn + '</span><span class="s">Score ' + d.score + ' · ' + d.count + ' passes</span><span class="b">' + bt + '</span>' + icHtml + '</button>');
+  }
+  $('#grid').innerHTML = cells.join('');
+}
+const COMP = a => ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(a / 22.5) % 16];
+function drawDay() {
+  const el = $('#day');
+  const d = days[sel];
+  if (!d) { el.innerHTML = '<p class="note">Pick a day to see its passes.</p>'; return; }
+  const sh = shower(d.date);
+  const lab = {g: 'Strong day', o: 'Worth a look', r: 'Poor'}[d.cls];
+  let h = '<h3>' + d.date.toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long'}) + '</h3>';
+  h += '<div class="verdict"><span class="pill ' + d.cls + '">' + lab + '</span><span>Score <b>' + d.score + '</b> of 100, ' + d.count + ' usable passes</span></div>';
+  if (d.lc) h += '<p class="note">Orbit data will be over 14 days old by this date, so times can drift by several minutes. Refresh nearer the day.</p>';
+  if (d.wx) {
+    const w = d.wx, bad = k => d.why.includes(k) ? ' class="bad"' : '';
+    h += '<div class="wx"><span>' + WXT(w.code) + '</span><span' + bad('wind') + '>Gusts ' + Math.round(w.gust) + ' mph</span><span' + bad('rain') + '>Rain ' + w.pp + '%, ' + w.ps.toFixed(1) + ' mm</span>' + (d.why.includes('thunder') ? '<span class="bad">Thunder risk, disconnect the feeders</span>' : '') + '</div>';
+  } else h += '<p class="note">No forecast for this day (beyond 16 days, or weather not loaded).</p>';
+  if (sh) h += '<p class="note">' + esc(sh.n) + (sh.peak ? ' peak' : ' near peak') + ' (approx, ZHR about ' + sh.z + '). Good for 2 m meteor scatter.</p>';
+  const ps = d.passes.filter(p => p.maxEl >= S.minEl);
+  if (!ps.length) h += '<p class="note">No passes above ' + S.minEl + '° on this day.</p>';
+  else {
+    const li = p => {
+      const c = CATID[p.sat.id], why = [];
+      if (c && c.sun && !p.lit) why.push('in eclipse, will be off');
+      const hr = new Date(p.tca).getHours() + new Date(p.tca).getMinutes() / 60;
+      if (!inHours(hr)) why.push('outside your hours');
+      const fav = S.fav[p.sat.id] ? ' ★' : '';
+      return '<li class="' + (p.v > 0 ? '' : 'off') + '"><span class="t">' + hm(p.aos) + '–' + hm(p.los) + '</span><span><span class="nm">' + esc(c ? c.n : p.sat.name) + fav + '</span><span class="md">' + esc(c ? c.m : 'Other') + (why.length ? ', ' + why.join(', ') : '') + '</span></span><span class="el">' + Math.round(p.maxEl) + '°</span><span class="eb"><i style="width:' + (p.maxEl / 90 * 100).toFixed(1) + '%"></i></span><span class="az">Rises ' + COMP(p.aosAz) + ' ' + Math.round(p.aosAz) + '°, peaks ' + COMP(p.tcaAz) + ' at ' + hm(p.tca) + ', sets ' + COMP(p.losAz) + ' ' + Math.round(p.losAz) + '°, ' + Math.round((p.los - p.aos) / 6e4) + ' min</span></li>';
+    };
+    const on = ps.filter(p => p.v > 0), off = ps.filter(p => p.v <= 0);
+    h += on.length ? '<ul class="passes">' + on.map(li).join('') + '</ul>' : '<p class="note">No scored passes in your operating hours.</p>';
+    if (off.length) h += '<details class="more"><summary>' + off.length + ' more not scored (outside your hours or in eclipse)</summary><ul class="passes">' + off.map(li).join('') + '</ul></details>';
+  }
+  el.innerHTML = h;
+}
+function drawSats() {
+  const row = (id, name, mode) => '<li><input type="checkbox" id="on' + id + '" data-id="' + id + '"' + (enabled(id) ? ' checked' : '') + '><label class="x" for="on' + id + '" style="margin:0;color:inherit;font-size:16px">' + esc(name) + '<small>' + esc(mode) + '</small></label><button class="star" data-fav="' + id + '" aria-label="Favourite ' + esc(name) + '" aria-pressed="' + !!S.fav[id] + '">★</button></li>';
+  const have = new Set(sats.map(s => s.id));
+  $('#sats').innerHTML = CAT.map(c => row(c.id, c.n + (sats.length && !have.has(c.id) ? ' (not in data)' : ''), c.m)).join('');
+  const oth = sats.filter(s => !CATID[s.id] && OSCAR.test(s.name));
+  $('#others').innerHTML = oth.length ? oth.map(s => row(s.id, s.name, 'NORAD ' + s.id)).join('') : '<li class="msg">Load orbit data to see these.</li>';
+}
+function status() {
+  const tm = $('#tleMsg');
+  if (S.tle) {
+    tm.className = 'msg';
+    tm.textContent = 'Orbit data: ' + sats.length + ' satellites from ' + S.tleSrc + ', loaded ' + new Date(S.tleAt).toLocaleString('en-GB', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) + '.';
+  } else {
+    tm.className = 'msg err';
+    tm.textContent = 'No orbit data yet. This view could not reach CelesTrak, so paste TLEs below.';
+  }
+  $('#wxMsg').className = S.wx ? 'msg' : 'msg err';
+  $('#wxMsg').textContent = S.wx ? 'Weather: Open-Meteo forecast, updated ' + hm(S.wxAt) + '.' : 'Weather: could not reach Open-Meteo from this view, so days are scored on passes only.';
+}
+function empty(title, text) {
+  $('#mtitle').textContent = 'Set up';
+  $('#grid').innerHTML = '<div class="empty" style="grid-column:1/-1"><b>' + title + '</b>' + text + '</div>';
+  $('#day').innerHTML = '<p class="note">Your day-by-day passes will appear here.</p>';
+  $('#set').open = true;
+}
+async function run(force) {
+  if (busy) return; busy = true;
+  try {
+    if (!S.loc) { chips(); status(); drawSats(); empty('Where are you operating from?', 'Enter your grid square below, or use your location.'); return; }
+    $('#mtitle').textContent = 'Loading data';
+    await Promise.all([getTLE(force), getWx(force)]);
+    sats = S.tle ? parseTLE(S.tle) : [];
+    sats.forEach(s => { s.n = CATID[s.id] ? CATID[s.id].n : s.name; });
+    chips(); status(); drawSats();
+    if (!sats.length) { empty('No orbit data yet', 'This view cannot fetch it. Open the two CelesTrak links below, copy all, and paste into the box.'); return; }
+    if (!passCache || passCache.key !== cacheKey()) await computePasses();
+    score();
+    if (!sel || !days[sel]) {
+      const best = Object.entries(days).slice(0, 7).sort((a, b) => b[1].score - a[1].score)[0];
+      sel = best ? best[0] : null;
+    }
+    drawCal(); drawDay();
+  } finally { busy = false; }
+}
+function rescore() { if (passCache && S.loc) { score(); drawCal(); drawDay(); } }
+
+// ---------- events ----------
+for (let h = 0; h < 24; h++) { const o = '<option value="' + h + '">' + String(h).padStart(2, '0') + ':00</option>'; $('#hs').insertAdjacentHTML('beforeend', o); $('#he').insertAdjacentHTML('beforeend', o); }
+$('#hs').value = S.hs; $('#he').value = S.he; $('#minEl').value = S.minEl; $('#gust').value = S.gust;
+if (S.loc) $('#loc').value = S.loc.label;
+$('#locSet').addEventListener('click', () => {
+  const l = parseLoc($('#loc').value);
+  if (!l) { $('#locMsg').textContent = 'Not recognised. Try a grid like IO74re, or 54.17, -4.58.'; $('#locMsg').className = 'msg err'; return; }
+  setLoc(l);
+});
+$('#loc').addEventListener('keydown', e => { if (e.key === 'Enter') $('#locSet').click(); });
+$('#gps').addEventListener('click', () => {
+  const m = $('#locMsg');
+  if (!navigator.geolocation) { m.textContent = 'Location is not available here. Type your grid square instead.'; m.className = 'msg err'; return; }
+  m.textContent = 'Asking for your location...'; m.className = 'msg';
+  navigator.geolocation.getCurrentPosition(
+    p => setLoc({lat: p.coords.latitude, lon: p.coords.longitude, label: ll2grid(p.coords.latitude, p.coords.longitude)}),
+    () => { m.textContent = 'This view is not allowed to read your location. Type your grid square instead.'; m.className = 'msg err'; },
+    {timeout: 10000});
+});
+const num = (id, k, lo, hi) => $(id).addEventListener('change', e => { const v = Math.min(hi, Math.max(lo, +e.target.value || 0)); e.target.value = v; S[k] = v; save(); rescore(); });
+num('#minEl', 'minEl', 0, 60); num('#gust', 'gust', 10, 90);
+$('#hs').addEventListener('change', e => { S.hs = +e.target.value; save(); rescore(); });
+$('#he').addEventListener('change', e => { S.he = +e.target.value; save(); rescore(); });
+document.addEventListener('change', e => {
+  const id = e.target.dataset && e.target.dataset.id;
+  if (id) { S.on[id] = e.target.checked; save(); run(false); }
+});
+document.addEventListener('click', e => {
+  const f = e.target.closest('[data-fav]');
+  if (f) { const id = f.dataset.fav; S.fav[id] = !S.fav[id]; if (!S.fav[id]) delete S.fav[id]; f.setAttribute('aria-pressed', !!S.fav[id]); save(); rescore(); return; }
+  const c = e.target.closest('.cell[data-k]');
+  if (c) { sel = c.dataset.k; drawCal(); drawDay(); if (innerWidth <= 900) $('#day').scrollIntoView({behavior: 'smooth', block: 'start'}); }
+});
+$('#prev').addEventListener('click', () => { const ms = monthsInRange(), i = ms.findIndex(m => m.getTime() === view.getTime()); if (i > 0) { view = ms[i - 1]; drawCal(); } });
+$('#next').addEventListener('click', () => { const ms = monthsInRange(), i = ms.findIndex(m => m.getTime() === view.getTime()); if (i < ms.length - 1) { view = ms[i + 1]; drawCal(); } });
+$('#refresh').addEventListener('click', () => run(true));
+$('#tleUse').addEventListener('click', () => {
+  const t = $('#tle').value, n = parseTLE(t).length;
+  if (!n) { $('#tleMsg').textContent = 'No TLE sets found in what you pasted.'; $('#tleMsg').className = 'msg err'; return; }
+  S.tle = t; S.tleAt = Date.now(); S.tleSrc = 'pasted TLEs'; passCache = null; save(); $('#tle').value = ''; run(false);
+});
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input,textarea,select')) return;
+  if (e.key === 'ArrowLeft') $('#prev').click();
+  if (e.key === 'ArrowRight') $('#next').click();
+});
+addEventListener('claude:export', e => e.detail.setRows('#grid', Object.values(days).map(d => ({
+  Date: d.date.toDateString(), Rating: {g: 'Strong', o: 'Worth a look', r: 'Poor'}[d.cls], Score: d.score,
+  'Best pass': d.best ? d.best.sat.n + ' ' + Math.round(d.best.maxEl) + '° at ' + hm(d.best.tca) : '',
+  Weather: d.wx ? WXT(d.wx.code) + ', gusts ' + Math.round(d.wx.gust) + ' mph' : ''}))));
+
+if (typeof satellite === 'undefined') empty('Could not load the orbit library', 'Check your connection and reload.');
+else run(false);
+}
+</script>
+</body>
+</html>
