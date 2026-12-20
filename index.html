@@ -119,11 +119,11 @@ textarea{min-height:120px;font-family:ui-monospace,Consolas,monospace;font-size:
     <div class="dow"><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
     <div class="grid" id="grid"></div>
     <div class="legend">
-      <span><i style="background:var(--good)"></i>Strong day</span>
-      <span><i style="background:var(--mid)"></i>Worth a look</span>
-      <span><i style="background:var(--bad)"></i>Poor</span>
+      <span><i style="background:var(--good)"></i>Best days</span>
+      <span><i style="background:var(--mid)"></i>Middling</span>
+      <span><i style="background:var(--bad)"></i>Weakest</span>
       <span><i style="background:repeating-linear-gradient(135deg,#555 0 4px,#888 4px 6px)"></i>Low confidence (orbit data over 14 days old)</span>
-      <span>Score 100 is the best day in the period. Icons mark wind, rain, storms and meteor shower peaks.</span>
+      <span>Days are rated against each other: 100 is the best day in the period, 0 the weakest. Star your favourite satellites to make it personal. Icons mark wind, rain, storms and meteor shower peaks.</span>
     </div>
   </section>
   <aside class="panel" id="day"></aside>
@@ -193,9 +193,7 @@ const CAT = [
   {id:24278, n:'FO-29', m:'Linear, runs to a schedule'},
   {id:39444, n:'AO-73', m:'Linear'},
   {id:43803, n:'JO-97', m:'Linear'},
-  {id:53106, n:'IO-117', m:'Digipeater'},
-  {id:42761, n:'CAS-4A', m:'Linear'},
-  {id:42759, n:'CAS-4B', m:'Linear'},
+  {id:53109, n:'IO-117', m:'Digipeater'},
   {id:57166, n:'Meteor-M2 3', m:'LRPT weather images, 137 MHz receive'},
   {id:59051, n:'Meteor-M2 4', m:'LRPT weather images, 137 MHz receive'},
 ];
@@ -213,7 +211,7 @@ let S = {...DEF};
 try { S = {...DEF, ...JSON.parse(localStorage.getItem(KEY) || '{}')}; } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 
-let sats = [], days = {}, view = null, sel = null, passCache = null, busy = false, maxScore = 0;
+let sats = [], days = {}, view = null, sel = null, passCache = null, busy = false;
 const today0 = () => { const d = new Date(); d.setHours(0,0,0,0); return d; };
 const dkey = d => d.getFullYear() + '-' + (d.getMonth()+1) + '-' + d.getDate();
 const hm = t => new Date(t).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
@@ -413,14 +411,15 @@ function score() {
     p.v = passValue(p);
     d.passes.push(p); d.raw += p.v;
   }
-  maxScore = Math.max(0, ...Object.values(days).map(d => d.raw));
+  const raws = Object.values(days).map(d => d.raw);
+  const lo = Math.min(...raws), hi = Math.max(...raws), span = hi - lo || 1;
   for (const k in days) {
     const d = days[k];
     const w = S.wx && S.wx[k];
     const wf = wxFactor(w);
     d.wx = w; d.why = wf.why;
-    d.score = maxScore ? Math.round(100 * d.raw / maxScore * wf.f) : 0;
-    d.cls = d.score >= 70 ? 'g' : d.score >= 45 ? 'o' : 'r';
+    d.score = hi ? Math.round(100 * (d.raw - lo) / span * wf.f) : 0;
+    d.cls = d.score >= 67 ? 'g' : d.score >= 34 ? 'o' : 'r';
     const ok = d.passes.filter(p => p.v > 0).sort((a, b) => b.maxEl - a.maxEl);
     d.best = ok[0];
     d.count = ok.length;
@@ -495,7 +494,7 @@ function drawDay() {
   const d = days[sel];
   if (!d) { el.innerHTML = '<p class="note">Pick a day to see its passes.</p>'; return; }
   const sh = shower(d.date);
-  const lab = {g: 'Strong day', o: 'Worth a look', r: 'Poor'}[d.cls];
+  const lab = {g: 'One of the best', o: 'Middling', r: 'One of the weakest'}[d.cls];
   let h = '<h3>' + d.date.toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long'}) + '</h3>';
   h += '<div class="verdict"><span class="pill ' + d.cls + '">' + lab + '</span><span>Score <b>' + d.score + '</b> of 100, ' + d.count + ' usable passes</span></div>';
   if (d.lc) h += '<p class="note">Orbit data will be over 14 days old by this date, so times can drift by several minutes. Refresh nearer the day.</p>';
@@ -614,7 +613,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'ArrowRight') $('#next').click();
 });
 addEventListener('claude:export', e => e.detail.setRows('#grid', Object.values(days).map(d => ({
-  Date: d.date.toDateString(), Rating: {g: 'Strong', o: 'Worth a look', r: 'Poor'}[d.cls], Score: d.score,
+  Date: d.date.toDateString(), Rating: {g: 'Best', o: 'Middling', r: 'Weakest'}[d.cls], Score: d.score,
   'Best pass': d.best ? d.best.sat.n + ' ' + Math.round(d.best.maxEl) + '° at ' + hm(d.best.tca) : '',
   Weather: d.wx ? WXT(d.wx.code) + ', gusts ' + Math.round(d.wx.gust) + ' mph' : ''}))));
 
